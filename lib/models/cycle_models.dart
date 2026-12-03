@@ -276,7 +276,7 @@ class CycleSettings {
       onboardingCompleted: (json['onboarding_completed'] as bool?) ?? false,
       lastPeriodStartKey: json['last_period_start_key'] as String?,
       averageCycleLength:
-          ((json['average_cycle_length'] as num?)?.toInt() ?? 28).clamp(20, 45),
+          ((json['average_cycle_length'] as num?)?.toInt() ?? 28).clamp(18, 45),
       averagePeriodLength:
           ((json['average_period_length'] as num?)?.toInt() ?? 5).clamp(2, 12),
       notifyBeforePeriod: (json['notify_before_period'] as bool?) ?? true,

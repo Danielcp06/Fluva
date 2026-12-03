@@ -119,19 +119,49 @@ class CycleController extends ChangeNotifier {
   }
 
   Future<void> completeOnboarding({
-    DateTime? lastPeriodStart,
+    required bool hasPeriodNow,
+    DateTime? periodStartDate,
     required int cycleLength,
     required int periodLength,
   }) async {
-    final startKey = lastPeriodStart != null
-        ? DateUtilsEs.toKey(DateUtilsEs.dateOnly(lastPeriodStart))
-        : null;
+    final today = DateUtilsEs.dateOnly(DateTime.now());
+    final clampedCycle = cycleLength.clamp(18, 45);
+    final clampedPeriod = periodLength.clamp(2, 10);
+
+    String? startKey;
+    if (periodStartDate != null) {
+      final normalizedStart = DateUtilsEs.dateOnly(periodStartDate);
+      if (!normalizedStart.isAfter(today)) {
+        startKey = DateUtilsEs.toKey(normalizedStart);
+
+        // Si respondió SÍ ("la tengo ahora"), registramos los días desde el inicio hasta hoy
+        if (hasPeriodNow) {
+          final daysCount = today.difference(normalizedStart).inDays + 1;
+          final cappedDays = daysCount.clamp(1, 14);
+          final activePeriodLogs = <DailyLog>[];
+          for (int i = 0; i < cappedDays; i++) {
+            final d = normalizedStart.add(Duration(days: i));
+            if (!d.isAfter(today)) {
+              activePeriodLogs.add(
+                DailyLog(
+                  dateKey: DateUtilsEs.toKey(d),
+                  isPeriod: true,
+                  flow: FlowIntensity.medium,
+                ),
+              );
+            }
+          }
+          await LocalDatabase.instance.upsertMany(activePeriodLogs);
+          _logs = await LocalDatabase.instance.loadAllLogs();
+        }
+      }
+    }
 
     _settings = _settings.copyWith(
       onboardingCompleted: true,
       lastPeriodStartKey: startKey,
-      averageCycleLength: cycleLength.clamp(21, 45),
-      averagePeriodLength: periodLength.clamp(2, 10),
+      averageCycleLength: clampedCycle,
+      averagePeriodLength: clampedPeriod,
     );
     await SettingsService.instance.save(_settings);
 

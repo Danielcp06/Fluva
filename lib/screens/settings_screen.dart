@@ -239,7 +239,7 @@ class SettingsScreen extends StatelessWidget {
                         _InlineDurationRow(
                           label: 'Duración base del ciclo',
                           value: settings.averageCycleLength,
-                          min: 21,
+                          min: 18,
                           max: 45,
                           onChanged: (v) => controller.updateSettings(
                             settings.copyWith(averageCycleLength: v),

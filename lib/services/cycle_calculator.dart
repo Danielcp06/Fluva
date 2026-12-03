@@ -77,6 +77,9 @@ class CyclePredictionSnapshot {
     required this.currentCycleDay,
     required this.effectiveCycleLength,
     required this.effectivePeriodLength,
+    required this.isUsingLearnedAverage,
+    required this.learnedCyclesCount,
+    required this.ovulationCycleDay,
     required this.currentPhase,
     required this.daysUntilNextPeriod,
     required this.currentCycleStart,
@@ -97,6 +100,15 @@ class CyclePredictionSnapshot {
   final int currentCycleDay;
   final int effectiveCycleLength;
   final int effectivePeriodLength;
+
+  /// True cuando la media se calcula con ciclos reales registrados (2+ reglas).
+  final bool isUsingLearnedAverage;
+
+  /// Cantidad de intervalos válidos de ciclos usados para la media real.
+  final int learnedCyclesCount;
+
+  /// Día del ciclo estimado para la ovulación (media_real - 14).
+  final int ovulationCycleDay;
   final CyclePhase currentPhase;
 
   /// Positivo: días que faltan. 0: estimado hoy. Negativo: días de retraso.
@@ -129,8 +141,8 @@ class CyclePredictionSnapshot {
 class CycleCalculator {
   CycleCalculator._();
 
-  /// Construye toda la predicción, fases e historial a partir de los registros
-  /// locales y los ajustes base de la usuaria.
+  /// Construye toda la predicción adaptativa, fases e historial a partir de
+  /// los registros locales y los ajustes base de la usuaria.
   static CyclePredictionSnapshot compute({
     required Map<String, DailyLog> logsByDate,
     required CycleSettings settings,
@@ -148,14 +160,31 @@ class CycleCalculator {
 
     final loggedPeriodKeys = periodDates.map(DateUtilsEs.toKey).toSet();
 
-    if (periodDates.isEmpty) {
+    // Fecha de referencia opcional introducida en onboarding cuando indicó que
+    // NO tiene la regla ahora mismo pero sí recuerda cuándo empezó su última regla.
+    DateTime? onboardingAnchorStart;
+    if (settings.lastPeriodStartKey != null &&
+        settings.lastPeriodStartKey!.isNotEmpty) {
+      try {
+        final parsed = DateUtilsEs.fromKey(settings.lastPeriodStartKey!);
+        if (!parsed.isAfter(today)) {
+          onboardingAnchorStart = parsed;
+        }
+      } catch (_) {}
+    }
+
+    if (periodDates.isEmpty && onboardingAnchorStart == null) {
+      final baseCycle = settings.averageCycleLength.clamp(18, 45);
       return CyclePredictionSnapshot(
         hasCycleData: false,
         currentCycleDay: 1,
-        effectiveCycleLength: settings.averageCycleLength,
-        effectivePeriodLength: settings.averagePeriodLength,
+        effectiveCycleLength: baseCycle,
+        effectivePeriodLength: settings.averagePeriodLength.clamp(2, 10),
+        isUsingLearnedAverage: false,
+        learnedCyclesCount: 0,
+        ovulationCycleDay: (baseCycle - 14).clamp(4, 31),
         currentPhase: CyclePhase.follicular,
-        daysUntilNextPeriod: settings.averageCycleLength,
+        daysUntilNextPeriod: baseCycle,
         currentCycleStart: null,
         nextPeriodStart: null,
         nextOvulationDate: null,
@@ -171,7 +200,7 @@ class CycleCalculator {
       );
     }
 
-    // 2. Agrupar días de sangrado en episodios (si hay <= 2 días de pausa, mismo periodo)
+    // 2. Agrupar días de sangrado reales en episodios (pausa <= 2 días = mismo periodo)
     final episodes = <List<DateTime>>[];
     for (final d in periodDates) {
       if (episodes.isEmpty) {
@@ -186,7 +215,8 @@ class CycleCalculator {
       }
     }
 
-    // 3. Construir historial de ciclos y calcular medias reales (filtrando outliers extremos)
+    // 3. Construir historial real de ciclos y calcular la media real adaptativa
+    // Filtramos valores atípicos (huecos > 50 días o < 16 días, ej. 90 días sin usar la app).
     final history = <CycleRecord>[];
     final validCycleLengths = <int>[];
     final validPeriodLengths = <int>[];
@@ -204,7 +234,7 @@ class CycleCalculator {
       if (i < episodes.length - 1) {
         final nextStart = episodes[i + 1].first;
         cycleLen = nextStart.difference(start).inDays;
-        if (cycleLen >= 18 && cycleLen <= 50) {
+        if (cycleLen >= 16 && cycleLen <= 50) {
           validCycleLengths.add(cycleLen);
         }
       }
@@ -219,56 +249,73 @@ class CycleCalculator {
       );
     }
 
-    final effectiveCycleLength = validCycleLengths.isEmpty
-        ? settings.averageCycleLength
-        : ((validCycleLengths.reduce((a, b) => a + b) +
-                    settings.averageCycleLength) /
-                (validCycleLengths.length + 1))
+    // Usamos hasta los últimos 6 ciclos válidos para mantener la media adaptada a su ritmo reciente
+    final recentValidCycles = validCycleLengths.length > 6
+        ? validCycleLengths.sublist(validCycleLengths.length - 6)
+        : validCycleLengths;
+
+    final isUsingLearnedAverage = recentValidCycles.isNotEmpty;
+    final effectiveCycleLength = !isUsingLearnedAverage
+        ? settings.averageCycleLength.clamp(18, 45)
+        : (recentValidCycles.reduce((a, b) => a + b) /
+                recentValidCycles.length)
             .round()
-            .clamp(21, 45);
+            .clamp(18, 45);
 
     final effectivePeriodLength = validPeriodLengths.length < 2
-        ? settings.averagePeriodLength
+        ? settings.averagePeriodLength.clamp(2, 10)
         : (validPeriodLengths.reduce((a, b) => a + b) /
                 validPeriodLengths.length)
             .round()
             .clamp(2, 10);
 
-    // 4. Ciclo actual y predicciones de los próximos 4 ciclos
-    final latestEpisode = episodes.last;
-    final currentStart = latestEpisode.first;
-    final latestPeriodDay = latestEpisode.last;
+    // 4. Determinar inicio del ciclo actual (episodio real o ancla de última regla del onboarding)
+    final bool usingAnchorOnly = episodes.isEmpty && onboardingAnchorStart != null;
+    final DateTime currentStart =
+        usingAnchorOnly ? onboardingAnchorStart : episodes.last.first;
+    final DateTime? latestPeriodDay =
+        usingAnchorOnly ? null : episodes.last.last;
+
     final currentCycleDay = today.difference(currentStart).inDays + 1;
     final isPeriodToday = loggedPeriodKeys.contains(todayKey);
-    final hasOngoingPeriod =
-        isPeriodToday || today.difference(latestPeriodDay).inDays == 1;
+    final hasOngoingPeriod = isPeriodToday ||
+        (latestPeriodDay != null &&
+            today.difference(latestPeriodDay).inDays == 1);
 
     final nextPeriodStart =
         currentStart.add(Duration(days: effectiveCycleLength));
     final daysUntilNextPeriod = nextPeriodStart.difference(today).inDays;
 
-    // Día estimado de ovulación del ciclo actual: inicio + (ciclo - 14)
-    final ovulationOffset = (effectiveCycleLength - 14).clamp(8, 31);
-    final currentOvulation = currentStart.add(Duration(days: ovulationOffset));
-    final nextOvulation = currentOvulation.isBefore(today)
-        ? nextPeriodStart.add(Duration(days: ovulationOffset))
-        : currentOvulation;
-    final nextFertileStart = nextOvulation.subtract(const Duration(days: 5));
-    final nextFertileEnd = nextOvulation.add(const Duration(days: 1));
+    // 5. Lógica de ovulación adaptada: fase lútea estándar de 14 días.
+    // Ej: ciclo de 20 días -> día 6 (offset +5); ciclo de 28 días -> día 14 (offset +13).
+    final ovulationCycleDay = (effectiveCycleLength - 14).clamp(4, 31);
+    final ovulationOffsetDays = ovulationCycleDay - 1;
 
-    // Fase actual
+    final currentOvulation =
+        currentStart.add(Duration(days: ovulationOffsetDays));
+    final nextOvulation = currentOvulation.isBefore(today)
+        ? nextPeriodStart.add(Duration(days: ovulationOffsetDays))
+        : currentOvulation;
+
+    // Ventana fértil: los 5 días previos a la ovulación y el día de la ovulación.
+    final nextFertileStart = nextOvulation.subtract(const Duration(days: 5));
+    final nextFertileEnd = nextOvulation;
+
+    // 6. Fase actual (si entró solo con ancla de última regla y dijo "No tengo la regla ahora",
+    // nunca se marca como fase menstrual activa hoy).
     final CyclePhase phase;
-    if (isPeriodToday || currentCycleDay <= effectivePeriodLength) {
+    if (isPeriodToday ||
+        (!usingAnchorOnly && currentCycleDay <= effectivePeriodLength)) {
       phase = CyclePhase.menstrual;
-    } else if ((currentCycleDay - (ovulationOffset + 1)).abs() <= 1) {
+    } else if ((currentCycleDay - ovulationCycleDay).abs() <= 1) {
       phase = CyclePhase.ovulation;
-    } else if (currentCycleDay < ovulationOffset) {
+    } else if (currentCycleDay < ovulationCycleDay) {
       phase = CyclePhase.follicular;
     } else {
       phase = CyclePhase.luteal;
     }
 
-    // Poblar conjuntos de calendario (ciclo actual + próximos 4 ciclos)
+    // 7. Poblar predicciones en calendario (ciclo actual + próximos 4 ciclos)
     final predictedPeriodKeys = <String>{};
     final fertileKeys = <String>{};
     final ovulationKeys = <String>{};
@@ -289,15 +336,14 @@ class CycleCalculator {
         }
       }
 
-      final ovDate = cycleBase.add(Duration(days: ovulationOffset));
+      final ovDate = cycleBase.add(Duration(days: ovulationOffsetDays));
       final ovKey = DateUtilsEs.toKey(ovDate);
       if (!loggedPeriodKeys.contains(ovKey) &&
           !predictedPeriodKeys.contains(ovKey)) {
         ovulationKeys.add(ovKey);
       }
 
-      for (int f = -5; f <= 1; f++) {
-        if (f == 0) continue;
+      for (int f = -5; f <= -1; f++) {
         final fd = ovDate.add(Duration(days: f));
         final fk = DateUtilsEs.toKey(fd);
         if (!loggedPeriodKeys.contains(fk) &&
@@ -312,6 +358,9 @@ class CycleCalculator {
       currentCycleDay: currentCycleDay,
       effectiveCycleLength: effectiveCycleLength,
       effectivePeriodLength: effectivePeriodLength,
+      isUsingLearnedAverage: isUsingLearnedAverage,
+      learnedCyclesCount: recentValidCycles.length,
+      ovulationCycleDay: ovulationCycleDay,
       currentPhase: phase,
       daysUntilNextPeriod: daysUntilNextPeriod,
       currentCycleStart: currentStart,
