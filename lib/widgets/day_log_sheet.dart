@@ -4,6 +4,7 @@ import '../config/fluva_theme.dart';
 import '../controllers/cycle_controller.dart';
 import '../models/cycle_models.dart';
 import '../services/cycle_calculator.dart';
+import 'medical_disclaimer_card.dart';
 
 class DayLogSheet extends StatefulWidget {
   const DayLogSheet({
@@ -377,6 +378,13 @@ class _DayLogSheetState extends State<DayLogSheet> {
                             'Escribe cómo te has sentido hoy, medicación, descanso...',
                       ),
                     ),
+                    if ((_isPeriod && _flow == FlowIntensity.heavy) ||
+                        _symptoms.any(
+                          CycleController.painSymptoms.contains,
+                        )) ...[
+                      const SizedBox(height: 16),
+                      const MedicalDisclaimerCard(compact: true),
+                    ],
                   ],
                 ),
               ),

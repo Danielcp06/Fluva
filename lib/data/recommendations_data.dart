@@ -244,7 +244,7 @@ class RecommendationsEngine {
         '• Calor local continuo (bolsa de agua o parche térmico a 40 °C): relaja el músculo uterino y mejora el flujo sanguíneo local.',
         '• Infusión de jengibre o manzanilla y buena hidratación.',
         '• Estiramientos suaves de pelvis y zona lumbar junto con respiración lenta.',
-        'Importante: si el dolor te impide hacer tu vida diaria cada mes o no cede con medidas habituales, consulta siempre con tu profesional de salud para descartar endometriosis u otras causas.',
+        'Importante: si el dolor te impide hacer tu vida diaria cada mes o no cede con medidas habituales, consulta siempre con tu profesional de la salud o ginecólogo.',
       ],
     ),
     GuideArticle(

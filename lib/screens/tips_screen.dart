@@ -4,6 +4,7 @@ import '../config/fluva_theme.dart';
 import '../controllers/cycle_controller.dart';
 import '../data/recommendations_data.dart';
 import '../widgets/ad_banner_placeholder.dart';
+import '../widgets/medical_disclaimer_card.dart';
 
 class TipsScreen extends StatefulWidget {
   const TipsScreen({
@@ -38,7 +39,8 @@ class _TipsScreenState extends State<TipsScreen> {
     final theme = Theme.of(context);
     final palette = FluvaPalette.of(context);
     final dailyTips = widget.controller.todayRecommendations;
-    final phase = widget.controller.snapshot.currentPhase;
+    final snapshot = widget.controller.snapshot;
+    final phase = snapshot.currentPhase;
 
     final articles = _selectedCategory == null
         ? RecommendationsEngine.articles
@@ -60,7 +62,9 @@ class _TipsScreenState extends State<TipsScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Adaptadas dinámicamente a tu ${phase.title.toLowerCase()} y a los síntomas que registras hoy.',
+                snapshot.hasCycleData
+                    ? 'Adaptadas dinámicamente a tu ${phase.title.toLowerCase()} y a los síntomas que registras hoy.'
+                    : 'Consejos de bienestar que se adaptarán automáticamente a tu ciclo en cuanto registres tu primer periodo o síntomas.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
                 ),
@@ -223,6 +227,8 @@ class _TipsScreenState extends State<TipsScreen> {
                   ),
                 ),
               ),
+              const SizedBox(height: 6),
+              const MedicalDisclaimerCard(),
             ],
           ),
         ),
@@ -305,17 +311,7 @@ class _ArticleReaderSheet extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: palette.follicularSoft,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      'Nota informativa: el contenido de Fluva es educativo y orientativo. Ante síntomas intensos o dudas médicas, consulta siempre con un profesional sanitario.',
-                      style: theme.textTheme.bodySmall?.copyWith(height: 1.35),
-                    ),
-                  ),
+                  const MedicalDisclaimerCard(),
                 ],
               ),
             ),

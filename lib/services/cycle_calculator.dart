@@ -148,20 +148,6 @@ class CycleCalculator {
 
     final loggedPeriodKeys = periodDates.map(DateUtilsEs.toKey).toSet();
 
-    // Si no hay días en BD pero completó onboarding con fecha inicial, usarla de respaldo
-    if (periodDates.isEmpty && settings.lastPeriodStartKey != null) {
-      final fallbackStart = DateUtilsEs.fromKey(settings.lastPeriodStartKey!);
-      if (!fallbackStart.isAfter(today)) {
-        for (int i = 0; i < settings.averagePeriodLength; i++) {
-          final d = fallbackStart.add(Duration(days: i));
-          if (!d.isAfter(today)) {
-            periodDates.add(d);
-            loggedPeriodKeys.add(DateUtilsEs.toKey(d));
-          }
-        }
-      }
-    }
-
     if (periodDates.isEmpty) {
       return CyclePredictionSnapshot(
         hasCycleData: false,

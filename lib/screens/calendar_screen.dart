@@ -138,6 +138,35 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
               const SizedBox(height: 14),
 
+              // Mensaje amigable cuando aún no existe ningún registro en el calendario
+              if (!snapshot.hasCycleData && widget.controller.logs.isEmpty) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.touch_app_outlined,
+                          size: 20,
+                          color: palette.periodColor,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Tu calendario está vacío. Pulsa cualquier día para registrar tu primer periodo, intensidad de flujo, estado de ánimo o síntomas.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
               // Cuadrícula mensual
               Card(
                 child: Padding(

@@ -17,30 +17,26 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  late DateTime _lastPeriodDate;
+  DateTime? _lastPeriodDate;
   int _cycleLength = 28;
   int _periodLength = 5;
   String? _validationError;
   bool _submitting = false;
 
-  @override
-  void initState() {
-    super.initState();
-    final today = DateUtilsEs.dateOnly(DateTime.now());
-    _lastPeriodDate = today.subtract(const Duration(days: 3));
-  }
-
   Future<void> _pickDate() async {
     final today = DateUtilsEs.dateOnly(DateTime.now());
     final earliest = today.subtract(const Duration(days: 120));
+    final initial = _lastPeriodDate != null && !_lastPeriodDate!.isAfter(today)
+        ? _lastPeriodDate!
+        : today;
 
     final picked = await showDatePicker(
       context: context,
-      initialDate: _lastPeriodDate.isAfter(today) ? today : _lastPeriodDate,
+      initialDate: initial,
       firstDate: earliest,
       lastDate: today,
       locale: const Locale('es', 'ES'),
-      helpText: 'Primer día de tu último periodo',
+      helpText: 'Primer día de tu último periodo (opcional)',
       cancelText: 'Cancelar',
       confirmText: 'Aceptar',
     );
@@ -61,19 +57,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final today = DateUtilsEs.dateOnly(DateTime.now());
     final earliest = today.subtract(const Duration(days: 180));
 
-    if (_lastPeriodDate.isAfter(today)) {
-      setState(() {
-        _validationError =
-            'Selecciona una fecha igual o anterior a hoy para continuar.';
-      });
-      return;
-    }
-    if (_lastPeriodDate.isBefore(earliest)) {
-      setState(() {
-        _validationError =
-            'Por favor, indica una fecha dentro de los últimos 6 meses.';
-      });
-      return;
+    if (_lastPeriodDate != null) {
+      if (_lastPeriodDate!.isAfter(today)) {
+        setState(() {
+          _validationError =
+              'Selecciona una fecha igual o anterior a hoy para continuar.';
+        });
+        return;
+      }
+      if (_lastPeriodDate!.isBefore(earliest)) {
+        setState(() {
+          _validationError =
+              'Por favor, indica una fecha dentro de los últimos 6 meses.';
+        });
+        return;
+      }
     }
 
     setState(() {
@@ -86,6 +84,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       cycleLength: _cycleLength,
       periodLength: _periodLength,
     );
+  }
+
+  Future<void> _skipOnboarding() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    await widget.controller.skipOnboarding();
   }
 
   @override
@@ -176,13 +180,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  '¿Cuándo empezó tu último periodo?',
+                                  '¿Recuerdas cuándo empezó tu último periodo? (opcional)',
                                   style: theme.textTheme.titleSmall?.copyWith(
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
                             ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Tu calendario empezará 100% vacío; solo se marcarán los días que tú registres.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.68,
+                              ),
+                            ),
                           ),
                           const SizedBox(height: 12),
                           InkWell(
@@ -208,7 +221,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      '${DateUtilsEs.formatDayMonth(_lastPeriodDate)} de ${_lastPeriodDate.year}',
+                                      _lastPeriodDate != null
+                                          ? '${DateUtilsEs.formatDayMonth(_lastPeriodDate!)} de ${_lastPeriodDate!.year}'
+                                          : 'Sin seleccionar (opcional)',
                                       style:
                                           theme.textTheme.bodyLarge?.copyWith(
                                         fontWeight: FontWeight.w700,
@@ -216,7 +231,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     ),
                                   ),
                                   Text(
-                                    'Cambiar',
+                                    _lastPeriodDate != null
+                                        ? 'Cambiar'
+                                        : 'Elegir',
                                     style: TextStyle(
                                       color: palette.periodColor,
                                       fontWeight: FontWeight.w700,
@@ -304,14 +321,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 8, 22, 18),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _submitting ? null : _finishOnboarding,
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  label: const Text('Comenzar seguimiento'),
-                ),
+              padding: const EdgeInsets.fromLTRB(22, 8, 22, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _submitting ? null : _finishOnboarding,
+                      icon: const Icon(Icons.arrow_forward_rounded),
+                      label: const Text('Comenzar seguimiento'),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton(
+                    onPressed: _submitting ? null : _skipOnboarding,
+                    child: const Text('Saltar por ahora'),
+                  ),
+                ],
               ),
             ),
           ],

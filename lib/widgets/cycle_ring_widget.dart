@@ -31,7 +31,9 @@ class CycleRingWidget extends StatelessWidget {
       return 'Periodo estimado para hoy';
     }
     final lateDays = days.abs();
-    return lateDays == 1 ? '1 día de retraso' : '$lateDays días de retraso';
+    return lateDays == 1
+        ? 'Llevas 1 día de retraso'
+        : 'Llevas $lateDays días de retraso';
   }
 
   @override
@@ -39,8 +41,9 @@ class CycleRingWidget extends StatelessWidget {
     final theme = Theme.of(context);
     final palette = FluvaPalette.of(context);
     final phase = snapshot.currentPhase;
-    final accent = palette.phaseAccent(phase);
-    final softBg = palette.phaseBackground(phase);
+    final hasData = snapshot.hasCycleData;
+    final accent = hasData ? palette.phaseAccent(phase) : palette.periodColor;
+    final softBg = hasData ? palette.phaseBackground(phase) : palette.periodSoft;
 
     final progress = !snapshot.hasCycleData
         ? 0.08
@@ -85,11 +88,15 @@ class CycleRingWidget extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(phase.icon, size: 14, color: accent),
+                          Icon(
+                            hasData ? phase.icon : Icons.spa_outlined,
+                            size: 14,
+                            color: accent,
+                          ),
                           const SizedBox(width: 5),
                           Flexible(
                             child: Text(
-                              phase.title,
+                              hasData ? phase.title : 'Sin registros aún',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

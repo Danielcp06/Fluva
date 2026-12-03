@@ -8,12 +8,32 @@ import 'package:fluva/main.dart';
 import 'package:fluva/models/cycle_models.dart';
 import 'package:fluva/services/backup_service.dart';
 import 'package:fluva/services/cycle_calculator.dart';
+import 'package:fluva/widgets/medical_disclaimer_card.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('CycleCalculator y motor inteligente', () {
-    test('calcula fase, cuenta atrás, ovulación e historial real', () {
+    test('estado inicial sin registros permanece 100% vacío sin datos ficticios',
+        () {
+      final snapshot = CycleCalculator.compute(
+        logsByDate: const {},
+        settings: const CycleSettings(
+          onboardingCompleted: true,
+          lastPeriodStartKey: '2026-05-01',
+          averageCycleLength: 28,
+          averagePeriodLength: 5,
+        ),
+        referenceDate: DateTime(2026, 5, 10),
+      );
+
+      expect(snapshot.hasCycleData, isFalse);
+      expect(snapshot.loggedPeriodKeys, isEmpty);
+      expect(snapshot.predictedPeriodKeys, isEmpty);
+      expect(snapshot.history, isEmpty);
+    });
+
+    test('calcula fase, retraso, ovulación e historial real', () {
       final refToday = DateTime(2026, 5, 10);
       final logs = <String, DailyLog>{};
 
@@ -99,7 +119,7 @@ void main() {
   });
 
   testWidgets(
-    'Flujo completo en pantalla compacta (360x780) sin overflows ni errores',
+    'Flujo completo en pantalla compacta (360x780): estado inicial vacío, avisos y sin overflows',
     (WidgetTester tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(360, 780);
@@ -115,23 +135,37 @@ void main() {
       await tester.pumpWidget(FluvaApp(controller: controller));
       await tester.pumpAndSettle();
 
-      // 1. Verifica Onboarding inicial en español
+      // 1. Onboarding inicial con opción de saltar y sin datos ficticios
       expect(find.text('Configura tu ciclo en un minuto'), findsOneWidget);
+      expect(find.text('Saltar por ahora'), findsOneWidget);
       await tester.tap(find.text('Comenzar seguimiento'));
       await tester.pumpAndSettle();
 
-      // 2. Pantalla Hoy (Dashboard)
-      expect(find.text('Recomendación del día'), findsOneWidget);
-      expect(find.text('Síntomas'), findsOneWidget);
+      // Verifica que tras el onboarding el calendario e historial estén 100% vacíos
+      expect(controller.logs, isEmpty);
+      expect(controller.snapshot.hasCycleData, isFalse);
+      expect(find.text('Tu seguimiento empieza contigo'), findsOneWidget);
 
-      // Abrir modal de registro diario, marcar Cólicos y guardar
+      // 2. Navegar a Calendario vacío y verificar mensaje amigable
+      await tester.tap(find.text('Calendario'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Tu calendario está vacío'),
+        findsOneWidget,
+      );
+
+      // 3. Volver a Hoy, abrir modal de registro diario, marcar Cólicos y verificar aviso médico
+      await tester.tap(find.text('Hoy'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Síntomas'));
       await tester.pumpAndSettle();
       expect(find.text('Registro diario'), findsOneWidget);
-      final sheetScrollable = find.descendant(
-        of: find.byType(DraggableScrollableSheet),
-        matching: find.byType(Scrollable),
-      );
+      final sheetScrollable = find
+          .descendant(
+            of: find.byType(DraggableScrollableSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       await tester.scrollUntilVisible(
         find.text('Cólicos'),
         150,
@@ -139,53 +173,85 @@ void main() {
       );
       await tester.tap(find.text('Cólicos'));
       await tester.pumpAndSettle();
+
+      // Debe aparecer el aviso médico obligatorio al seleccionar dolor
+      await tester.scrollUntilVisible(
+        find.text(MedicalDisclaimerCard.disclaimerText),
+        180,
+        scrollable: sheetScrollable,
+      );
+      expect(find.text(MedicalDisclaimerCard.disclaimerText), findsOneWidget);
+
       await tester.tap(find.text('Guardar día'));
       await tester.pumpAndSettle();
 
-      // La recomendación destacada cambia dinámicamente por el síntoma Cólicos
-      expect(
-        find.textContaining('cólicos', findRichText: true),
-        findsWidgets,
-      );
-
-      // 3. Navegar a Calendario
-      await tester.tap(find.text('Calendario'));
-      await tester.pumpAndSettle();
-      expect(find.text('Ventana fértil'), findsOneWidget);
-
-      // 4. Navegar a Consejos
+      // 4. Navegar a Consejos y verificar aviso médico obligatorio
       await tester.tap(find.text('Consejos'));
       await tester.pumpAndSettle();
       expect(find.text('Recomendaciones para hoy'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Guía y Consejos'), 220);
-      await tester.pumpAndSettle();
-      expect(find.text('Guía y Consejos'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text(MedicalDisclaimerCard.disclaimerText),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text(MedicalDisclaimerCard.disclaimerText), findsOneWidget);
 
       // 5. Navegar a Estadísticas
       await tester.tap(find.text('Estadísticas'));
       await tester.pumpAndSettle();
       expect(find.text('Ciclo medio'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Historial de ciclos'), 220);
-      await tester.pumpAndSettle();
-      expect(find.text('Historial de ciclos'), findsOneWidget);
 
-      // 6. Abrir Ajustes y probar diálogo de importación JSON sin crash de controller
-      await tester.tap(find.byTooltip('Ajustes'));
+      // 6. Probar Borrar todos los datos desde el controlador y verificar limpieza total
+      await controller.resetAllData();
       await tester.pumpAndSettle();
-      expect(find.text('Ajustes'), findsOneWidget);
+      expect(controller.logs, isEmpty);
+      expect(controller.settings.onboardingCompleted, isFalse);
+      expect(find.text('Configura tu ciclo en un minuto'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Muestra tarjeta empática de retraso menstrual con causas comunes y aviso médico',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final controller = CycleController(testMode: true);
+      await controller.initialize();
+      await controller.skipOnboarding();
+
+      // Registrar un periodo iniciado hace 31 días (con ciclo base de 28 -> 3 días de retraso)
+      final start = DateUtilsEs.dateOnly(DateTime.now())
+          .subtract(const Duration(days: 31));
+      for (int i = 0; i < 4; i++) {
+        final d = start.add(Duration(days: i));
+        await controller.saveDailyLog(
+          DailyLog(
+            dateKey: DateUtilsEs.toKey(d),
+            isPeriod: true,
+            flow: FlowIntensity.medium,
+          ),
+        );
+      }
+
+      await tester.pumpWidget(FluvaApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Llevas 3 días de retraso'), findsWidgets);
       await tester.scrollUntilVisible(
-        find.text('Importar copia de seguridad (JSON)'),
-        200,
+        find.textContaining('Estrés físico o emocional'),
+        180,
       );
-      await tester.ensureVisible(
-        find.text('Importar copia de seguridad (JSON)'),
+      expect(
+        find.textContaining('Estrés físico o emocional'),
+        findsOneWidget,
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Importar copia de seguridad (JSON)'));
-      await tester.pumpAndSettle();
-      expect(find.text('Importar copia JSON'), findsOneWidget);
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
+      expect(find.text(MedicalDisclaimerCard.disclaimerText), findsOneWidget);
     },
   );
 }

@@ -36,6 +36,37 @@ class CycleController extends ChangeNotifier {
 
   DailyLog? get todayLog => logForDate(DateTime.now());
 
+  static const Set<SymptomType> painSymptoms = {
+    SymptomType.cramps,
+    SymptomType.headache,
+    SymptomType.backache,
+    SymptomType.nausea,
+  };
+
+  /// Indica si hoy hay registrados síntomas de dolor/flujo abundante o si hay
+  /// síntomas persistentes repetidos en los últimos 7 días.
+  bool get hasPainOrPersistentSymptoms {
+    final today = todayLog;
+    if (today != null) {
+      if (today.flow == FlowIntensity.heavy) return true;
+      if (today.symptoms.any(painSymptoms.contains)) return true;
+    }
+
+    final now = DateUtilsEs.dateOnly(DateTime.now());
+    final recentCounts = <SymptomType, int>{};
+    for (int i = 0; i < 7; i++) {
+      final key = DateUtilsEs.toKey(now.subtract(Duration(days: i)));
+      final log = _logs[key];
+      if (log == null) continue;
+      for (final s in log.symptoms) {
+        final next = (recentCounts[s] ?? 0) + 1;
+        recentCounts[s] = next;
+        if (next >= 3) return true;
+      }
+    }
+    return false;
+  }
+
   List<WellnessTip> get todayRecommendations =>
       RecommendationsEngine.buildDailyRecommendations(
         phase: snapshot.currentPhase,
@@ -88,33 +119,13 @@ class CycleController extends ChangeNotifier {
   }
 
   Future<void> completeOnboarding({
-    required DateTime lastPeriodStart,
+    DateTime? lastPeriodStart,
     required int cycleLength,
     required int periodLength,
   }) async {
-    final today = DateUtilsEs.dateOnly(DateTime.now());
-    final start = DateUtilsEs.dateOnly(lastPeriodStart);
-    final startKey = DateUtilsEs.toKey(start);
-
-    final initialLogs = <DailyLog>[];
-    for (int i = 0; i < periodLength; i++) {
-      final d = start.add(Duration(days: i));
-      if (!d.isAfter(today)) {
-        final key = DateUtilsEs.toKey(d);
-        initialLogs.add(
-          DailyLog(
-            dateKey: key,
-            isPeriod: true,
-            flow: i == 0 || i == periodLength - 1
-                ? FlowIntensity.light
-                : FlowIntensity.medium,
-          ),
-        );
-      }
-    }
-
-    await LocalDatabase.instance.upsertMany(initialLogs);
-    _logs = await LocalDatabase.instance.loadAllLogs();
+    final startKey = lastPeriodStart != null
+        ? DateUtilsEs.toKey(DateUtilsEs.dateOnly(lastPeriodStart))
+        : null;
 
     _settings = _settings.copyWith(
       onboardingCompleted: true,
@@ -131,6 +142,16 @@ class CycleController extends ChangeNotifier {
         snapshot: snapshot,
       );
     }
+    notifyListeners();
+  }
+
+  Future<void> skipOnboarding() async {
+    _settings = _settings.copyWith(
+      onboardingCompleted: true,
+      averageCycleLength: 28,
+      averagePeriodLength: 5,
+    );
+    await SettingsService.instance.save(_settings);
     notifyListeners();
   }
 

@@ -63,7 +63,8 @@ class _HomeShellState extends State<HomeShell> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (_currentIndex == 0) ...[
+            if (_currentIndex == 0 &&
+                widget.controller.snapshot.hasCycleData) ...[
               const SizedBox(width: 10),
               Container(
                 padding: const EdgeInsets.symmetric(

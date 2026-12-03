@@ -8,6 +8,7 @@ import '../services/cycle_calculator.dart';
 import '../widgets/ad_banner_placeholder.dart';
 import '../widgets/cycle_ring_widget.dart';
 import '../widgets/day_log_sheet.dart';
+import '../widgets/medical_disclaimer_card.dart';
 
 class TodayScreen extends StatelessWidget {
   const TodayScreen({
@@ -28,6 +29,12 @@ class TodayScreen extends StatelessWidget {
     final tips = controller.todayRecommendations;
     final featuredTip = tips.isNotEmpty ? tips.first : null;
     final today = DateUtilsEs.dateOnly(DateTime.now());
+    final isLate = snapshot.hasCycleData &&
+        !snapshot.isPeriodToday &&
+        snapshot.daysUntilNextPeriod < 0;
+    final lateDays = isLate ? snapshot.daysUntilNextPeriod.abs() : 0;
+    final showPainDisclaimer =
+        !isLate && controller.hasPainOrPersistentSymptoms;
 
     return Column(
       children: [
@@ -51,9 +58,11 @@ class TodayScreen extends StatelessWidget {
               CycleRingWidget(snapshot: snapshot),
               const SizedBox(height: 16),
 
-              // Resumen breve de la fase actual
+              // Resumen breve de la fase actual o bienvenida inicial vacía
               Text(
-                snapshot.currentPhase.summary,
+                snapshot.hasCycleData
+                    ? snapshot.currentPhase.summary
+                    : 'Aún no has registrado ninguna regla. Pulsa en "Registrar periodo" cuando comience tu ciclo o anota tus síntomas de hoy.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   height: 1.4,
@@ -110,6 +119,63 @@ class TodayScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
+              // Tarjeta empática de retraso menstrual (sin alarmismo)
+              if (isLate) ...[
+                _LatePeriodInfoCard(lateDays: lateDays),
+                const SizedBox(height: 14),
+              ],
+
+              // Mensaje amigable cuando todavía no hay ninguna regla registrada
+              if (!snapshot.hasCycleData) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: palette.periodSoft,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.spa_outlined,
+                            color: palette.periodColor,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Tu seguimiento empieza contigo',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'No hay datos previos cargados. En cuanto registres tu primer día de regla o tus síntomas, tus predicciones y calendario se irán adaptando automáticamente.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  height: 1.4,
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.74,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+
               // Tarjeta destacada: Recomendación del día
               if (featuredTip != null)
                 _FeaturedRecommendationCard(
@@ -161,11 +227,112 @@ class TodayScreen extends StatelessWidget {
                   controller: controller,
                 ),
               ),
+              if (showPainDisclaimer) ...[
+                const SizedBox(height: 14),
+                const MedicalDisclaimerCard(compact: true),
+              ],
             ],
           ),
         ),
         const AdBannerPlaceholder(),
       ],
+    );
+  }
+}
+
+class _LatePeriodInfoCard extends StatelessWidget {
+  const _LatePeriodInfoCard({required this.lateDays});
+
+  final int lateDays;
+
+  static const List<String> _commonCauses = [
+    'Estrés físico o emocional en los últimos días.',
+    'Cambios recientes en la rutina, viajes o falta de sueño.',
+    'Cambios en la alimentación, peso o ejercicio intenso.',
+    'Desajustes hormonales temporales o ciclos naturalmente irregulares.',
+    'Posibilidad de embarazo (si has mantenido relaciones sin protección, puedes hacerte una prueba si lo deseas).',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = FluvaPalette.of(context);
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: palette.lutealSoft,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: palette.lutealColor.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.schedule_rounded,
+                  size: 20,
+                  color: palette.lutealColor,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  lateDays == 1
+                      ? 'Llevas 1 día de retraso'
+                      : 'Llevas $lateDays días de retraso',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Un retraso puntual es muy común y no suele ser motivo de alarma. Algunas causas cotidianas frecuentes son:',
+            style: theme.textTheme.bodySmall?.copyWith(
+              height: 1.4,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.82),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ..._commonCauses.map(
+            (cause) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '•  ',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: palette.lutealColor,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      cause,
+                      style: theme.textTheme.bodySmall?.copyWith(height: 1.35),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          const MedicalDisclaimerCard(compact: true),
+        ],
+      ),
     );
   }
 }
