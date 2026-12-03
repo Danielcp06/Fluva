@@ -108,19 +108,69 @@ void main() {
       },
     );
 
-    test('prioriza recomendaciones específicas según síntomas de hoy', () {
-      final tips = RecommendationsEngine.buildDailyRecommendations(
-        phase: CyclePhase.menstrual,
-        todayLog: const DailyLog(
-          dateKey: '2026-05-01',
-          isPeriod: true,
-          symptoms: [SymptomType.cramps],
-        ),
-      );
+    test(
+      'motor de consejos aplica prioridad inteligente, rotación diaria y límite de 3',
+      () {
+        final emptySnapshot = CycleCalculator.compute(
+          logsByDate: const {},
+          settings: const CycleSettings(onboardingCompleted: true),
+          referenceDate: DateTime(2026, 6, 1),
+        );
 
-      expect(tips, isNotEmpty);
-      expect(tips.first.title, contains('cólicos'));
-    });
+        // 1. Estado vacío: devuelve consejo inicial y rota al día siguiente
+        final emptyDay1 = RecommendationsEngine.buildHeroTip(
+          snapshot: emptySnapshot,
+          todayLog: null,
+          referenceDate: DateTime(2026, 6, 1),
+        );
+        final emptyDay1Repeat = RecommendationsEngine.buildHeroTip(
+          snapshot: emptySnapshot,
+          todayLog: null,
+          referenceDate: DateTime(2026, 6, 1),
+        );
+        final emptyDay2 = RecommendationsEngine.buildHeroTip(
+          snapshot: emptySnapshot,
+          todayLog: null,
+          referenceDate: DateTime(2026, 6, 2),
+        );
+        expect(emptyDay1.title, emptyDay1Repeat.title);
+        expect(emptyDay1.title, isNot(emptyDay2.title));
+
+        // 2. Síntoma registrado hoy tiene prioridad máxima sobre fase o retraso
+        final symptomFeed = RecommendationsEngine.buildTodayFeed(
+          snapshot: emptySnapshot,
+          todayLog: const DailyLog(
+            dateKey: '2026-06-01',
+            symptoms: [SymptomType.cramps, SymptomType.fatigue, SymptomType.acne],
+          ),
+          referenceDate: DateTime(2026, 6, 1),
+        );
+        expect(symptomFeed.length, lessThanOrEqualTo(3));
+        expect(symptomFeed.first.tag, contains('Cólicos'));
+
+        // 3. Retraso menstrual tiene prioridad cuando no hay síntomas hoy
+        final lateSnapshot = CycleCalculator.compute(
+          logsByDate: {
+            '2026-05-01': const DailyLog(
+              dateKey: '2026-05-01',
+              isPeriod: true,
+              flow: FlowIntensity.medium,
+            ),
+          },
+          settings: const CycleSettings(
+            onboardingCompleted: true,
+            averageCycleLength: 28,
+          ),
+          referenceDate: DateTime(2026, 6, 1), // 3 días de retraso
+        );
+        final lateHero = RecommendationsEngine.buildHeroTip(
+          snapshot: lateSnapshot,
+          todayLog: null,
+          referenceDate: DateTime(2026, 6, 1),
+        );
+        expect(lateHero.tag, contains('Retraso menstrual'));
+      },
+    );
 
     test('exporta e importa copia de seguridad JSON íntegra', () {
       const settings = CycleSettings(
@@ -191,10 +241,15 @@ void main() {
       await tester.tap(find.text('Comenzar seguimiento'));
       await tester.pumpAndSettle();
 
-      // Entra 100% vacía
+      // Entra 100% vacía y muestra tarjeta única "Tu consejo de hoy"
       expect(controller.logs, isEmpty);
       expect(controller.snapshot.hasCycleData, isFalse);
       expect(find.text('Tu seguimiento empieza contigo'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Tu consejo de hoy'),
+        180,
+      );
+      expect(find.text('Tu consejo de hoy'), findsOneWidget);
 
       // Calendario vacío
       await tester.tap(find.text('Calendario'));
@@ -207,9 +262,16 @@ void main() {
       expect(find.text('Media actual calculada'), findsOneWidget);
       expect(find.text('Valor inicial'), findsOneWidget);
 
-      // Consejos muestra aviso médico obligatorio
+      // Consejos muestra "Para ti hoy", "Explorar por temas" y aviso médico obligatorio
       await tester.tap(find.text('Consejos'));
       await tester.pumpAndSettle();
+      expect(find.text('Para ti hoy'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Explorar por temas'),
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Explorar por temas'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text(MedicalDisclaimerCard.disclaimerText),
         250,

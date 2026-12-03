@@ -67,9 +67,14 @@ class CycleController extends ChangeNotifier {
     return false;
   }
 
+  WellnessTip get heroTip => RecommendationsEngine.buildHeroTip(
+        snapshot: snapshot,
+        todayLog: todayLog,
+      );
+
   List<WellnessTip> get todayRecommendations =>
-      RecommendationsEngine.buildDailyRecommendations(
-        phase: snapshot.currentPhase,
+      RecommendationsEngine.buildTodayFeed(
+        snapshot: snapshot,
         todayLog: todayLog,
       );
 

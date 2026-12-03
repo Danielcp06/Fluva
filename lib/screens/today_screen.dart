@@ -26,8 +26,7 @@ class TodayScreen extends StatelessWidget {
     final palette = FluvaPalette.of(context);
     final snapshot = controller.snapshot;
     final todayLog = controller.todayLog;
-    final tips = controller.todayRecommendations;
-    final featuredTip = tips.isNotEmpty ? tips.first : null;
+    final featuredTip = controller.heroTip;
     final today = DateUtilsEs.dateOnly(DateTime.now());
     final isLate = snapshot.hasCycleData &&
         !snapshot.isPeriodToday &&
@@ -176,13 +175,11 @@ class TodayScreen extends StatelessWidget {
                 const SizedBox(height: 14),
               ],
 
-              // Tarjeta destacada: Recomendación del día
-              if (featuredTip != null)
-                _FeaturedRecommendationCard(
-                  tip: featuredTip,
-                  extraCount: tips.length > 1 ? tips.length - 1 : 0,
-                  onTapMore: onNavigateToTips,
-                ),
+              // Tarjeta única destacada: Tu consejo de hoy
+              _FeaturedRecommendationCard(
+                tip: featuredTip,
+                onTapMore: onNavigateToTips,
+              ),
               const SizedBox(height: 14),
 
               // Próximas fechas estimadas (Ventana fértil y Ovulación)
@@ -340,12 +337,10 @@ class _LatePeriodInfoCard extends StatelessWidget {
 class _FeaturedRecommendationCard extends StatelessWidget {
   const _FeaturedRecommendationCard({
     required this.tip,
-    required this.extraCount,
     required this.onTapMore,
   });
 
   final WellnessTip tip;
-  final int extraCount;
   final VoidCallback onTapMore;
 
   @override
@@ -390,7 +385,7 @@ class _FeaturedRecommendationCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Recomendación del día',
+                      'Tu consejo de hoy',
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                         color: palette.periodColor,
@@ -425,20 +420,18 @@ class _FeaturedRecommendationCard extends StatelessWidget {
             tip.body,
             style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
           ),
-          if (extraCount > 0) ...[
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: onTapMore,
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                icon: const Icon(Icons.menu_book_rounded, size: 16),
-                label: Text('Ver $extraCount consejos más'),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: onTapMore,
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
               ),
+              icon: const Icon(Icons.menu_book_rounded, size: 16),
+              label: const Text('Ver más consejos'),
             ),
-          ],
+          ),
         ],
       ),
     );

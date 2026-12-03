@@ -19,20 +19,7 @@ class TipsScreen extends StatefulWidget {
 }
 
 class _TipsScreenState extends State<TipsScreen> {
-  GuideCategory? _selectedCategory;
-
-  void _openArticle(GuideArticle article) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (_) => _ArticleReaderSheet(article: article),
-    );
-  }
+  GuideCategory _selectedCategory = GuideCategory.relief;
 
   @override
   Widget build(BuildContext context) {
@@ -41,12 +28,15 @@ class _TipsScreenState extends State<TipsScreen> {
     final dailyTips = widget.controller.todayRecommendations;
     final snapshot = widget.controller.snapshot;
     final phase = snapshot.currentPhase;
+    final accent =
+        snapshot.hasCycleData ? palette.phaseAccent(phase) : palette.periodColor;
+    final softBg = snapshot.hasCycleData
+        ? palette.phaseBackground(phase)
+        : palette.periodSoft;
 
-    final articles = _selectedCategory == null
-        ? RecommendationsEngine.articles
-        : RecommendationsEngine.articles
-            .where((a) => a.category == _selectedCategory)
-            .toList();
+    final filteredArticles = RecommendationsEngine.articles
+        .where((a) => a.category == _selectedCategory)
+        .toList();
 
     return Column(
       children: [
@@ -54,8 +44,9 @@ class _TipsScreenState extends State<TipsScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
             children: [
+              // Bloque superior: "Para ti hoy" (máximo 2-3 consejos)
               Text(
-                'Recomendaciones para hoy',
+                'Para ti hoy',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -63,8 +54,8 @@ class _TipsScreenState extends State<TipsScreen> {
               const SizedBox(height: 4),
               Text(
                 snapshot.hasCycleData
-                    ? 'Adaptadas dinámicamente a tu ${phase.title.toLowerCase()} y a los síntomas que registras hoy.'
-                    : 'Consejos de bienestar que se adaptarán automáticamente a tu ciclo en cuanto registres tu primer periodo o síntomas.',
+                    ? 'Selección personalizada para tu situación de hoy. Cada día rota con nuevas ideas.'
+                    : 'Consejos iniciales de bienestar que se adaptarán a tu ciclo en cuanto registres tu regla o síntomas.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
                 ),
@@ -82,12 +73,12 @@ class _TipsScreenState extends State<TipsScreen> {
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: palette.phaseBackground(phase),
+                              color: softBg,
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Icon(
                               tip.icon,
-                              color: palette.phaseAccent(phase),
+                              color: accent,
                               size: 22,
                             ),
                           ),
@@ -99,7 +90,7 @@ class _TipsScreenState extends State<TipsScreen> {
                                 Text(
                                   tip.tag,
                                   style: theme.textTheme.labelSmall?.copyWith(
-                                    color: palette.phaseAccent(phase),
+                                    color: accent,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -126,108 +117,50 @@ class _TipsScreenState extends State<TipsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
 
-              // Guía y Consejos por categorías
+              // Bloque inferior: "Explorar por temas" con chips y tarjetas desplegables
               Text(
-                'Guía y Consejos',
+                'Explorar por temas',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Elige un tema y despliega la tarjeta que quieras leer.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
                 ),
               ),
               const SizedBox(height: 10),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: const Text('Todas'),
-                        selected: _selectedCategory == null,
-                        onSelected: (_) =>
-                            setState(() => _selectedCategory = null),
-                      ),
-                    ),
-                    ...GuideCategory.values.map(
-                      (cat) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          avatar: Icon(cat.icon, size: 16),
-                          label: Text(cat.label),
-                          selected: _selectedCategory == cat,
-                          onSelected: (_) =>
-                              setState(() => _selectedCategory = cat),
+                  children: GuideCategory.values
+                      .map(
+                        (cat) => Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            avatar: Icon(cat.icon, size: 16),
+                            label: Text(cat.label),
+                            selected: _selectedCategory == cat,
+                            onSelected: (_) =>
+                                setState(() => _selectedCategory = cat),
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
+                      )
+                      .toList(),
                 ),
               ),
               const SizedBox(height: 12),
-              ...articles.map(
+              ...filteredArticles.map(
                 (article) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: Card(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () => _openArticle(article),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  article.category.icon,
-                                  size: 16,
-                                  color: palette.ovulationColor,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    article.category.label,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: palette.ovulationColor,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  'Lectura · ${article.readTime}',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.55),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              article.title,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              article.summary,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                height: 1.35,
-                                color: theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.72,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: _ExpandableTopicCard(article: article),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               const MedicalDisclaimerCard(),
             ],
           ),
@@ -238,8 +171,8 @@ class _TipsScreenState extends State<TipsScreen> {
   }
 }
 
-class _ArticleReaderSheet extends StatelessWidget {
-  const _ArticleReaderSheet({required this.article});
+class _ExpandableTopicCard extends StatelessWidget {
+  const _ExpandableTopicCard({required this.article});
 
   final GuideArticle article;
 
@@ -248,76 +181,60 @@ class _ArticleReaderSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final palette = FluvaPalette.of(context);
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.76,
-      minChildSize: 0.5,
-      maxChildSize: 0.94,
-      builder: (context, scrollController) {
-        return Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: palette.cardBorder,
-                borderRadius: BorderRadius.circular(4),
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          leading: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: palette.ovulationSoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              article.category.icon,
+              size: 18,
+              color: palette.ovulationColor,
+            ),
+          ),
+          title: Text(
+            article.title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(
+              '${article.summary} · ${article.readTime}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
+          ),
+          children: article.paragraphs
+              .map(
+                (p) => Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
                     child: Text(
-                      '${article.category.label} · ${article.readTime}',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: palette.ovulationColor,
-                        fontWeight: FontWeight.w700,
+                      p,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        height: 1.5,
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Cerrar',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: ListView(
-                controller: scrollController,
-                padding: const EdgeInsets.fromLTRB(22, 18, 22, 28),
-                children: [
-                  Text(
-                    article.title,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  ...article.paragraphs.map(
-                    (p) => Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: Text(
-                        p,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          height: 1.55,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const MedicalDisclaimerCard(),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
+                ),
+              )
+              .toList(),
+        ),
+      ),
     );
   }
 }
