@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../config/fluva_theme.dart';
 import '../controllers/cycle_controller.dart';
 import '../models/cycle_models.dart';
+import '../services/consent_service.dart';
+import 'privacy_legal_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -390,6 +392,71 @@ class SettingsScreen extends StatelessWidget {
                           'Elimina el historial del teléfono y reinicia la app',
                         ),
                         onTap: () => _confirmDeleteAll(context),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // 5. Privacidad, consentimiento RGPD y Aviso Legal
+                Text(
+                  'Legal y privacidad',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: Icon(
+                          Icons.tune_rounded,
+                          color: palette.lutealColor,
+                        ),
+                        title: const Text(
+                          'Gestionar preferencias de anuncios / privacidad',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text(
+                          'Configura tu consentimiento RGPD para anuncios (Google UMP)',
+                        ),
+                        onTap: () async {
+                          final opened = await ConsentService.instance
+                              .showPrivacyOptionsForm();
+                          if (!context.mounted) return;
+                          if (!opened) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Tus preferencias de anuncios RGPD se mostrarán aquí cuando el formulario UMP de AdMob esté activo para tu región.',
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: Icon(
+                          Icons.privacy_tip_outlined,
+                          color: palette.follicularColor,
+                        ),
+                        title: const Text(
+                          'Privacidad y Aviso Legal',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text(
+                          'Política de Privacidad local, AdMob y Aviso Médico',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const PrivacyLegalScreen(),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),

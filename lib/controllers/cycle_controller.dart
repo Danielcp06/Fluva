@@ -5,6 +5,7 @@ import '../data/local_database.dart';
 import '../data/recommendations_data.dart';
 import '../models/cycle_models.dart';
 import '../services/backup_service.dart';
+import '../services/consent_service.dart';
 import '../services/cycle_calculator.dart';
 import '../services/notification_service.dart';
 import '../services/settings_service.dart';
@@ -99,6 +100,7 @@ class CycleController extends ChangeNotifier {
 
     if (!_testMode && !kIsWeb) {
       try {
+        await ConsentService.instance.gatherConsentIfRequired();
         await MobileAds.instance.initialize();
       } catch (_) {}
       await NotificationService.instance.initialize();

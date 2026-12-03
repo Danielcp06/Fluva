@@ -8,8 +8,11 @@
 
 # Signing keys & secrets (never commit)
 android/key.properties
+**/key.properties
 **/*.jks
 **/*.keystore
+**/*.p12
+**/*.mobileprovision
 .env
 .env.*
 

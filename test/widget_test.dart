@@ -278,6 +278,24 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text(MedicalDisclaimerCard.disclaimerText), findsOneWidget);
+
+      // Abrir Ajustes -> Privacidad y Aviso Legal
+      await tester.tap(find.byTooltip('Ajustes'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Privacidad y Aviso Legal'),
+        220,
+      );
+      await tester.ensureVisible(find.text('Privacidad y Aviso Legal'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Privacidad y Aviso Legal'));
+      await tester.pumpAndSettle();
+      expect(find.text('1. Política de Privacidad'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('2. Aviso Médico (Health Disclaimer)'),
+        220,
+      );
+      expect(find.text('2. Aviso Médico (Health Disclaimer)'), findsOneWidget);
     },
   );
 
